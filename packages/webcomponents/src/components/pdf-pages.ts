@@ -11,9 +11,12 @@ import {
 import { PdfBaseElement } from '../core/base-element';
 import { PdfNavigatorEvent } from '../core/context';
 import { HOST_STYLES } from '../core/styles';
+import { PdfApplicationMode } from '../core/application.configuration';
+import { EDITOR_LAYER_STYLES, PdfPageEditor } from './pdf-page-editor';
 
 const STYLES = `
 ${HOST_STYLES}
+${EDITOR_LAYER_STYLES}
 :host {
   display: block;
   overflow: auto;
@@ -103,6 +106,7 @@ export class PdfPagesElement extends PdfBaseElement {
   private _observer: IntersectionObserver | null = null;
   private _visibleEntryIds: Set<number> = new Set();
   private _pageElements: Map<number, HTMLDivElement> = new Map();
+  private _editors = new Map<number, PdfPageEditor>();
   private _navigatorHandler:
     | ((evt: PdfNavigatorEvent, source: string) => void)
     | null = null;
@@ -166,6 +170,8 @@ export class PdfPagesElement extends PdfBaseElement {
   }
 
   disconnectedCallback() {
+    for (const editor of this._editors.values()) editor.dispose();
+    this._editors.clear();
     if (this._navigatorHandler) {
       this._ctx?.removeNavigatorListener(
         PDF_NAVIGATOR_SOURCE_PAGES,
@@ -213,6 +219,8 @@ export class PdfPagesElement extends PdfBaseElement {
   private rebuildPages() {
     const ctx = this._ctx;
     if (!this._container || !ctx) return;
+    for (const editor of this._editors.values()) editor.dispose();
+    this._editors.clear();
 
     // Disconnect old observer
     this._observer?.disconnect();
@@ -324,6 +332,8 @@ export class PdfPagesElement extends PdfBaseElement {
           inCacheRange,
         );
       } else if (!inCacheRange) {
+        this._editors.get(page.index)?.dispose();
+        this._editors.delete(page.index);
         content.innerHTML = '';
         delete content.dataset.rendered;
       }
@@ -366,6 +376,12 @@ export class PdfPagesElement extends PdfBaseElement {
           this.renderDecorationsLayer(container, page);
           break;
       }
+    }
+    if (ctx.mode === PdfApplicationMode.Edit) {
+      const editor = new PdfPageEditor(ctx, page);
+      this._editors.set(page.index, editor);
+      container.appendChild(editor.element);
+      editor.load();
     }
   }
 

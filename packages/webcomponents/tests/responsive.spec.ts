@@ -88,6 +88,7 @@ for (const width of [320, 768, 1280]) {
     await expect(content).toBeVisible();
     const initialWidth = await content.evaluate((el) => el.clientWidth);
     await toolbar.locator('.pdf__toolbar__scalefactor').fill('3');
+    await expect(toolbar.locator('.pdf__toolbar__scalefactor')).toBeFocused();
     await toolbar.locator('.pdf__toolbar__scalefactor').blur();
     await expect
       .poll(async () =>
@@ -160,13 +161,13 @@ for (const width of [320, 768, 1280]) {
     await expect(actions).toBeVisible();
     await clickControl(toolbar, 'Edit', 'right');
     await expectContained(toolbar);
-    await expectContained(page.locator('.pdf__editor__toolbar'));
+    await expectContained(page.locator('.pdf__editor__panel'));
     for (const control of await page
-      .locator('.pdf__editor__toolbar button')
+      .locator('.pdf__editor__panel button')
       .all()) {
       await expectContained(control);
     }
-    await toolbar.getByRole('button', { name: 'Tools', exact: true }).click();
+    await toolbar.getByRole('button', { name: 'Actions', exact: true }).click();
     await toolbar.getByRole('button', { name: 'Exit', exact: true }).click();
     await expect(
       toolbar.getByRole('button', { name: 'Tools', exact: true }),

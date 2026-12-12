@@ -15,6 +15,7 @@ import {
   PdfApplicatinPluginKey,
   MemoryPdfApplicationConfigurationProvider,
 } from './application.configuration';
+import { PdfEditorContext } from './editor';
 
 /**
  * Event bus for cross-component communication within a PDF application.
@@ -28,6 +29,16 @@ import {
 export interface UIStrings {
   toolbarTools?: string;
   toolbarActions?: string;
+  undo?: string;
+  redo?: string;
+  resize?: string;
+  editorSelectionHint?: string;
+  editorPencilHint?: string;
+  editorStampHint?: string;
+  editorFormHint?: string;
+  editorNoForms?: string;
+  editorEmptyStamp?: string;
+  editorPage?: string;
   unknownError: string;
   rotate0Deg: string;
   rotate90Deg: string;
@@ -92,6 +103,16 @@ export interface UIStrings {
 export const defaultStrings: UIStrings = {
   toolbarTools: 'Tools',
   toolbarActions: 'Actions',
+  undo: 'Undo',
+  redo: 'Redo',
+  resize: 'Resize',
+  editorSelectionHint: 'Select an annotation to move, resize, or remove it.',
+  editorPencilHint: 'Draw on a page to add an ink annotation.',
+  editorStampHint: 'Draw a stamp, create it, then click a page to place it.',
+  editorFormHint: 'Edit the highlighted form fields on the page.',
+  editorNoForms: 'This page has no editable form fields.',
+  editorEmptyStamp: 'Draw a stamp before creating it.',
+  editorPage: 'Page',
   unknownError: 'Unknown Error',
   rotate0Deg: '0 degree',
   rotate90Deg: '90 degree',
@@ -186,6 +207,7 @@ export type PdfNavigatorListener = {
 // PdfApplicationContext – the central shared state
 // ------------------------------------------------------------------
 export class PdfApplicationContext {
+  readonly editor = new PdfEditorContext(this);
   // Engine
   private _engine: PdfEngine | null = null;
   get engine() {
@@ -232,6 +254,9 @@ export class PdfApplicationContext {
     return this._doc;
   }
   set doc(v: PdfDocumentObject | null) {
+    if (v !== this._doc) {
+      this.editor.reset();
+    }
     this._doc = v;
     this.notify('doc');
   }

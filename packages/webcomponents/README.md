@@ -66,6 +66,38 @@ and download/print dialogs stay within the viewport with scrollable content.
 PDF pages keep their selected zoom and scroll inside `<pdf-pages>` rather than
 stretching the surrounding layout.
 
+The toolbar follows the React toolbar's view/edit layout: edit mode shows
+Annotation, Fill Form, Extract, and Add Stamp under Tools, with Commit and Exit
+under Actions. Zoom, rotation, navigation, and plugin visibility updates preserve
+the existing controls and focus. Zoom and page inputs apply as you type, matching
+React's `onChange`. Disabled plugins are omitted.
+
+The toolbar and `<pdf-editor>` share `element.ctx.editor` state. Custom editing
+layers can queue typed `Operation` objects with `editor.exec(operation)`, inspect
+pending operations with `queryByPageIndex`, and use `undo`, `redo`, or `discard`.
+Tool selection uses `setTool` / `toggleTool`; toggling the current tool returns to
+Annotation. Exit prompts to commit or discard pending edits; Cancel and Escape
+keep them. Commit awaits engine results before leaving edit mode. Failures show
+an alert and emit `pdf-toolbar-editor-error` with `{ error }`, retaining unapplied
+operations for retry. Successful actions emit `pdf-toolbar-commit-editor`,
+`pdf-toolbar-discard-editor`, and `pdf-toolbar-exit-editor`.
+
+`<pdf-editor>` displays tool-specific controls rather than repeating the main
+toolbar's tool buttons:
+
+- **Annotation**: choose Selection to move, resize, or remove annotations, or
+  Pencil to draw ink directly on a page. Undo and Redo operate on pending edits.
+- **Fill Form**: edit highlighted text, checkbox/radio, and choice fields on the
+  page. Read-only fields remain disabled; pages without editable fields show a
+  message.
+- **Extract**: select pages and download either a PDF or extracted text.
+- **Add Stamp**: draw a stamp, choose Create Stamp, then click a page to place it.
+
+Page editing layers are enabled automatically in edit mode, independently of
+the configured viewing layers. Pending annotations and form values are previewed
+before Commit; Discard restores the document's original state. Editor errors are
+displayed in the panel and emit `pdf-editor-error`.
+
 Set a width and height on your viewer layout. Flex/grid wrappers around
 `<pdf-pages>` should use `min-width: 0` and `min-height: 0`. Sidebar placement is
 controlled by the host application; the demo stacks it above the pages on
@@ -98,7 +130,7 @@ npm run e2e --workspace=@unionpdf/webcomponents
 ```
 
 Jest discovers unit tests under `src`; Playwright runs browser tests under
-`tests`. The unit test command succeeds when no unit tests exist.
+`tests`.
 
 ## License
 

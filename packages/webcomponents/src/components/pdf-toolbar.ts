@@ -5,11 +5,31 @@ import {
 } from '../core/application.configuration';
 import { PdfZoomMode, Rotation } from '@unionpdf/models';
 import { HOST_STYLES } from '../core/styles';
+import { PdfEditorTool, StackStatus } from '../core/editor';
 
 const STYLES = `
 ${HOST_STYLES}
 :host {
   display: block;
+}
+:host([hidden]), [hidden] {
+  display: none !important;
+}
+.pdf__toolbar__warning {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #0008;
+}
+.pdf__toolbar__warning__content {
+  padding: 24px;
+  background: #fff;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
 }
 .pdf__toolbar {
   container: pdf-toolbar / inline-size;
@@ -123,6 +143,10 @@ const PDF_NAVIGATOR_SOURCE_TOOLBAR = 'PdfToolbarPagesItemGroup';
 export class PdfToolbarElement extends PdfBaseElement {
   private _shadow: ShadowRoot;
   private _toolbarEl: HTMLDivElement | null = null;
+  private _mode: PdfApplicationMode | null = null;
+  private _enabledPlugins = '';
+  private _warning: HTMLDivElement | null = null;
+  private _exitButton: HTMLButtonElement | null = null;
 
   constructor() {
     super();
@@ -139,7 +163,12 @@ export class PdfToolbarElement extends PdfBaseElement {
         plugins: this._ctx ? { ...this._ctx.plugins } : {},
       });
     });
-    this.listen('mode', () => this.render());
+    this.listen('mode', () => {
+      if (this._mode !== this._ctx?.mode) this.render();
+    });
+    this.listen('strings', () => this.render());
+    this.listen('editorTool', () => this.updateEditorButtons());
+    this.listen('editor', () => this.updateEditorButtons());
     this.listen('doc', () => this.updateNavigation());
     this.listen('currPageIndex', () => this.updateNavigation());
     this.listen('scaleFactor', () => this.updateNavigation());
@@ -160,11 +189,32 @@ export class PdfToolbarElement extends PdfBaseElement {
 
   private handleEscape = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
+      if (this._warning && !this._warning.hidden) {
+        event.preventDefault();
+        this.closeWarning();
+        return;
+      }
       const toggle = this._shadow.querySelector<HTMLButtonElement>(
         '.pdf__toolbar__menu__toggle[aria-expanded="true"]',
       );
       this.closeMenus();
       toggle?.focus();
+    }
+    if (event.key === 'Tab' && this._warning && !this._warning.hidden) {
+      const buttons = [
+        ...this._warning.querySelectorAll<HTMLButtonElement>(
+          'button:not(:disabled)',
+        ),
+      ];
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.shiftKey && this._shadow.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && this._shadow.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
     }
   };
 
@@ -237,6 +287,13 @@ export class PdfToolbarElement extends PdfBaseElement {
     if (!ctx) return;
 
     this._shadow.innerHTML = '';
+    this._mode = ctx.mode;
+    this._enabledPlugins = this.enabledPlugins();
+    this._warning = null;
+    this._exitButton = null;
+    this._toolbarEl = null;
+    this.hidden = !ctx.plugins[PdfApplicatinPluginKey.Toolbar].isEnabled;
+    if (this.hidden) return;
 
     const style = document.createElement('style');
     style.textContent = STYLES;
@@ -244,6 +301,7 @@ export class PdfToolbarElement extends PdfBaseElement {
 
     const toolbar = document.createElement('div');
     toolbar.className = 'pdf__toolbar';
+    toolbar.setAttribute('role', 'toolbar');
     this._toolbarEl = toolbar;
 
     if (ctx.mode === PdfApplicationMode.View) {
@@ -294,13 +352,30 @@ export class PdfToolbarElement extends PdfBaseElement {
       editorGroup.className =
         'pdf__toolbar__item__group pdf__toolbar__item__group--left';
 
-      const exitBtn = document.createElement('button');
-      exitBtn.textContent = ctx.strings.exit;
-      exitBtn.addEventListener('click', () => {
-        ctx.hidePlugin(PdfApplicatinPluginKey.Editor);
-        this.emitEvent('pdf-toolbar-exit-editor', {});
-      });
-      editorGroup.appendChild(exitBtn);
+      const tools = [
+        { tool: PdfEditorTool.Annotation, label: ctx.strings.annotation },
+        { tool: PdfEditorTool.FillForm, label: ctx.strings.fillForm },
+        { tool: PdfEditorTool.Extract, label: ctx.strings.extract },
+        { tool: PdfEditorTool.Stamp, label: ctx.strings.addStamp },
+      ];
+      for (const { tool, label } of tools) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label;
+        button.dataset.editorTool = String(tool);
+        button.addEventListener('click', () => {
+          if (tool === PdfEditorTool.Annotation) ctx.editor.setTool(tool);
+          else ctx.editor.toggleTool(tool);
+          this.dispatchEvent(
+            new CustomEvent('pdf-editor-tool-change', {
+              detail: ctx.editor.tool,
+              bubbles: true,
+              composed: true,
+            }),
+          );
+        });
+        editorGroup.appendChild(button);
+      }
 
       toolbar.appendChild(
         this.createSide(
@@ -347,7 +422,7 @@ export class PdfToolbarElement extends PdfBaseElement {
     scaleInput.max = '5';
     scaleInput.step = '0.25';
     scaleInput.value = String(ctx.scaleFactor);
-    scaleInput.addEventListener('change', () => {
+    scaleInput.addEventListener('input', () => {
       const scaleFactor = Number(scaleInput.value);
       ctx.setScaleFactor(scaleFactor);
       this.emitEvent('pdf-toolbar-scale-change', { scaleFactor });
@@ -359,9 +434,9 @@ export class PdfToolbarElement extends PdfBaseElement {
     pageInput.type = 'number';
     pageInput.className = 'pdf__toolbar__page';
     pageInput.min = '1';
-    pageInput.max = String(ctx.doc?.pageCount ?? 1);
+    if (ctx.doc) pageInput.max = String(ctx.doc.pageCount);
     pageInput.value = String(ctx.currPageIndex + 1);
-    pageInput.addEventListener('change', () => {
+    pageInput.addEventListener('input', () => {
       const pageIndex = parseInt(pageInput.value, 10) - 1;
       if (!isNaN(pageIndex)) {
         ctx.gotoPage(
@@ -411,6 +486,156 @@ export class PdfToolbarElement extends PdfBaseElement {
     }
 
     this._shadow.appendChild(toolbar);
+    if (ctx.mode === PdfApplicationMode.Edit) {
+      const fileGroup = document.createElement('div');
+      fileGroup.className =
+        'pdf__toolbar__item__group pdf__toolbar__item__group--right';
+      const commit = document.createElement('button');
+      commit.type = 'button';
+      commit.textContent = ctx.strings.commit;
+      commit.dataset.editorAction = 'commit';
+      commit.addEventListener('click', () => void this.commitEditor());
+      const exit = document.createElement('button');
+      exit.type = 'button';
+      exit.textContent = ctx.strings.exit;
+      exit.dataset.editorAction = 'exit';
+      exit.addEventListener('click', () => {
+        if (ctx.editor.queryStatus() === StackStatus.Pending) {
+          this.openWarning();
+        } else {
+          this.exitEditor();
+        }
+      });
+      this._exitButton = exit;
+      fileGroup.append(commit, exit);
+      toolbar.appendChild(
+        this.createSide(
+          fileGroup,
+          'right',
+          ctx.strings.toolbarActions ?? 'Actions',
+        ),
+      );
+      this.createWarning();
+      this.updateEditorButtons();
+    }
+  }
+
+  private enabledPlugins() {
+    return Object.values(this._ctx?.plugins ?? {})
+      .map((config) => config.isEnabled)
+      .join(',');
+  }
+
+  private updateEditorButtons() {
+    const editor = this._ctx?.editor;
+    if (!editor) return;
+    for (const button of this._shadow.querySelectorAll<HTMLButtonElement>(
+      'button[data-editor-tool], button[data-editor-action]',
+    )) {
+      button.disabled = editor.isCommitting;
+      if (button.dataset.editorTool !== undefined) {
+        const active = Number(button.dataset.editorTool) === editor.tool;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+      }
+    }
+  }
+
+  private createWarning() {
+    const ctx = this._ctx;
+    if (!ctx) return;
+    const warning = document.createElement('div');
+    warning.className = 'pdf__toolbar__warning';
+    warning.hidden = true;
+    warning.setAttribute('role', 'dialog');
+    warning.setAttribute('aria-modal', 'true');
+    warning.setAttribute('aria-label', ctx.strings.uncommittedWarning);
+    const content = document.createElement('div');
+    content.className = 'pdf__toolbar__warning__content';
+    const title = document.createElement('p');
+    title.textContent = ctx.strings.uncommittedWarning;
+    content.appendChild(title);
+    for (const [action, label] of [
+      ['discard', ctx.strings.discard],
+      ['commit', ctx.strings.commit],
+      ['cancel', ctx.strings.cancel],
+    ]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.dataset.editorAction = action;
+      button.addEventListener('click', () => {
+        if (action === 'commit') void this.commitEditor();
+        else if (action === 'discard') {
+          ctx.editor.discard();
+          this.emitEvent('pdf-toolbar-discard-editor', {});
+          this.exitEditor();
+        } else this.closeWarning();
+      });
+      content.appendChild(button);
+    }
+    warning.appendChild(content);
+    warning.addEventListener('click', (event) => {
+      if (event.target === warning) this.closeWarning();
+    });
+    this._warning = warning;
+    this._shadow.appendChild(warning);
+  }
+
+  private openWarning() {
+    if (!this._warning) return;
+    this._warning.hidden = false;
+    if (this._toolbarEl) this._toolbarEl.inert = true;
+    this._warning.querySelector<HTMLButtonElement>('button')?.focus();
+  }
+
+  private closeWarning() {
+    if (!this._warning || this._ctx?.editor.isCommitting) return;
+    this._warning.hidden = true;
+    if (this._toolbarEl) this._toolbarEl.inert = false;
+    const actions = this._toolbarEl?.querySelector<HTMLButtonElement>(
+      '.pdf__toolbar__side--right > button',
+    );
+    if (actions && getComputedStyle(actions).display !== 'none')
+      actions.focus();
+    else this._exitButton?.focus();
+  }
+
+  private exitEditor() {
+    this._ctx?.hidePlugin(PdfApplicatinPluginKey.Editor);
+    this.emitEvent('pdf-toolbar-exit-editor', {});
+  }
+
+  private async commitEditor() {
+    const ctx = this._ctx;
+    if (!ctx || ctx.editor.isCommitting) return;
+    const doc = ctx.doc;
+    this._shadow.querySelector('[role="alert"]')?.remove();
+    try {
+      await ctx.editor.commit();
+    } catch (error) {
+      ctx.logger.error('PdfToolbar', 'commit', error);
+      if (this._ctx !== ctx || ctx.doc !== doc) return;
+      this.emitEvent('pdf-toolbar-editor-error', { error });
+      const alert = document.createElement('p');
+      alert.setAttribute('role', 'alert');
+      alert.textContent =
+        error instanceof Error ? error.message : ctx.strings.unknownError;
+      const target =
+        this._warning && !this._warning.hidden
+          ? this._warning.querySelector('.pdf__toolbar__warning__content')
+          : this._toolbarEl;
+      target?.appendChild(alert);
+      return;
+    }
+    if (
+      this._ctx === ctx &&
+      ctx.doc === doc &&
+      ctx.mode === PdfApplicationMode.Edit
+    ) {
+      this.emitEvent('pdf-toolbar-commit-editor', {});
+      this.exitEditor();
+    }
   }
 
   private addPluginButton(
@@ -425,6 +650,7 @@ export class PdfToolbarElement extends PdfBaseElement {
     if (!config.isEnabled) return;
 
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.textContent = label;
     btn.dataset.pluginKey = String(key);
     if (config.isVisible) btn.classList.add('active');
@@ -441,17 +667,19 @@ export class PdfToolbarElement extends PdfBaseElement {
   }
 
   private updateButtons() {
-    if (!this._toolbarEl || !this._ctx) return;
-    const buttons = this._toolbarEl.querySelectorAll('button[data-plugin-key]');
+    if (!this._ctx) return;
+    if (this._enabledPlugins !== this.enabledPlugins()) {
+      this.render();
+      return;
+    }
+    if (!this._toolbarEl) return;
+    const buttons = this._toolbarEl.querySelectorAll<HTMLButtonElement>(
+      'button[data-plugin-key]',
+    );
     for (const btn of buttons) {
-      const key = Number(
-        (btn as HTMLElement).dataset.pluginKey,
-      ) as PdfApplicatinPluginKey;
+      const key = Number(btn.dataset.pluginKey) as PdfApplicatinPluginKey;
       const config = this._ctx.plugins[key];
-      (btn as HTMLElement).classList.toggle(
-        'active',
-        config?.isVisible ?? false,
-      );
+      btn.classList.toggle('active', config?.isVisible ?? false);
     }
   }
 
@@ -463,7 +691,8 @@ export class PdfToolbarElement extends PdfBaseElement {
     ) as HTMLInputElement;
     if (pageInput) {
       pageInput.value = String(this._ctx.currPageIndex + 1);
-      pageInput.max = String(this._ctx.doc?.pageCount ?? 1);
+      if (this._ctx.doc) pageInput.max = String(this._ctx.doc.pageCount);
+      else pageInput.removeAttribute('max');
     }
 
     const scaleInput = this._toolbarEl.querySelector(
