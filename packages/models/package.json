@@ -1,6 +1,6 @@
 {
   "name": "@unionpdf/models",
-  "version": "0.36.0",
+  "version": "0.36.1",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -19,7 +19,8 @@
     "clean": "rm -rf dist .parcel-cache",
     "purge": "rm -rf dist .parcel-cache node_modules",
     "build": "parcel build",
-    "postbuild": "cpy dist/types/* dist/cjs/ --flat && cpy dist/types/* dist/esm --flat",
+    "postbuild": "cpy dist/types/* dist/cjs/ --flat && cpy dist/types/* dist/esm --flat && npm run validate",
+    "validate": "node --input-type=module --check < ./dist/esm/index.js && node --input-type=commonjs --check < ./dist/cjs/index.js",
     "test": "jest"
   },
   "repository": {

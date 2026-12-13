@@ -125,12 +125,21 @@ screens up to 600px wide.
 Run commands from the repository root:
 
 ```bash
+npm run build --workspace=@unionpdf/webcomponents
 npm run test --workspace=@unionpdf/webcomponents
+npx playwright install
 npm run e2e --workspace=@unionpdf/webcomponents
 ```
 
 Jest discovers unit tests under `src`; Playwright runs browser tests under
 `tests`.
+
+Playwright browser binaries are installed separately from npm dependencies. For
+Firefox-only testing, run `npx playwright install firefox` followed by
+`npm run e2e --workspace=@unionpdf/webcomponents -- --project=firefox`.
+
+The build also syntax-checks the generated ESM and CommonJS entry points, catching invalid
+bundles such as duplicate exports before publishing.
 
 ## License
 

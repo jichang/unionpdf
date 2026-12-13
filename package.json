@@ -1,7 +1,7 @@
 {
   "name": "unionpdf",
   "private": false,
-  "version": "0.36.0",
+  "version": "0.36.1",
   "workspaces": [
     "packages/pdfium",
     "packages/models",
@@ -35,6 +35,7 @@
     "clean": "npm run clean --workspaces --if-present && rm -rf .parcel-cache",
     "purge": "npm run purge --workspaces --if-present && rm -rf .parcel-cache node_modules",
     "build": "npm run build --workspaces --if-present",
+    "validate": "npm run validate --workspaces",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "e2e": "npm run e2e --workspaces --if-present",

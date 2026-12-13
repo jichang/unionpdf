@@ -28,6 +28,16 @@ npm install
 npm run build
 ```
 
+Every package build syntax-checks its generated ESM and CommonJS entry points.
+This catches duplicate exports and other syntax errors before publishing without
+executing browser-dependent code. To validate existing build output separately:
+
+```
+npm run validate
+```
+
+Build the packages first; missing bundles cause validation to fail.
+
 3. type checking
 
 ```
@@ -39,3 +49,23 @@ npm run typecheck
 ```
 npm run test
 ```
+
+5. browser tests
+
+Install Playwright's browsers before running E2E tests:
+
+```
+npx playwright install
+npm run e2e
+```
+
+For Firefox only:
+
+```
+npx playwright install firefox
+npm run e2e --workspace=@unionpdf/react -- --project=firefox
+npm run e2e --workspace=@unionpdf/webcomponents -- --project=firefox
+```
+
+If Playwright reports missing system libraries on Linux, install them with
+`npx playwright install-deps firefox`.

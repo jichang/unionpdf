@@ -6,7 +6,6 @@ import {
 } from '../core/application.configuration';
 import { PdfAnnotationTool, PdfEditorTool } from '../core/editor';
 import { PANEL_STYLES } from '../core/styles';
-export { PdfAnnotationTool, PdfEditorTool } from '../core/editor';
 
 const STYLES = `
 ${PANEL_STYLES}

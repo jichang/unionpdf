@@ -1,6 +1,6 @@
 {
   "name": "@unionpdf/react",
-  "version": "0.36.0",
+  "version": "0.36.1",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -19,7 +19,8 @@
     "typecheck": "tsc --noEmit",
     "start": "parcel --no-cache ./demo/index.html",
     "build": "parcel build",
-    "postbuild": "cpy ./dist/types/* ./dist/cjs --flat && cpy ./dist/types/* ./dist/esm --flat",
+    "postbuild": "cpy ./dist/types/* ./dist/cjs --flat && cpy ./dist/types/* ./dist/esm --flat && npm run validate",
+    "validate": "node --input-type=module --check < ./dist/esm/index.js && node --input-type=commonjs --check < ./dist/cjs/index.js",
     "clean": "rm -rf dist .parcel-cache",
     "purge": "rm -rf dist .parcel-cache node_modules",
     "test": "jest",
@@ -56,8 +57,8 @@
     "@types/node": "^22.13.1",
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
-    "@unionpdf/engines": "0.36.0",
-    "@unionpdf/pdfium": "0.36.0",
+    "@unionpdf/engines": "0.36.1",
+    "@unionpdf/pdfium": "0.36.1",
     "cpy-cli": "^5.0.0",
     "jest": "^29.7.0",
     "jest-canvas-mock": "^2.5.2",
@@ -73,7 +74,7 @@
   },
   "dependencies": {
     "@types/classnames": "^2.3.4",
-    "@unionpdf/models": "0.36.0",
+    "@unionpdf/models": "0.36.1",
     "classnames": "^2.5.1"
   },
   "peerDependencies": {

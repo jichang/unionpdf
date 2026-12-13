@@ -1,6 +1,6 @@
 {
   "name": "@unionpdf/engines",
-  "version": "0.36.0",
+  "version": "0.36.1",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -26,7 +26,8 @@
     "start": "parcel --no-cache ./demo/index.html",
     "prebuild": "npm run clean",
     "build": "parcel build",
-    "postbuild": "npm run copy-types",
+    "postbuild": "npm run copy-types && npm run validate",
+    "validate": "node --input-type=module --check < ./dist/esm/index.js && node --input-type=commonjs --check < ./dist/cjs/index.js",
     "copy-types": "cpy ./dist/types/* ./dist/cjs --flat && cpy ./dist/types/* ./dist/esm --flat",
     "clean": "rm -rf dist .parcel-cache",
     "purge": "rm -rf dist .parcel-cache node_modules",
@@ -66,8 +67,8 @@
     "typescript": "^5.7.3"
   },
   "dependencies": {
-    "@unionpdf/models": "0.36.0",
-    "@unionpdf/pdfium": "0.36.0",
+    "@unionpdf/models": "0.36.1",
+    "@unionpdf/pdfium": "0.36.1",
     "buffer": "^6.0.3",
     "process": "^0.11.10"
   },
